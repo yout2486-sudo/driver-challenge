@@ -7,7 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="運転士チャレンジ">
-<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22運転士チャレンジ%22%2C%22start_url%22%3A%22https%3A%2F%2Fyout2486-sudo.github.io%2Fdriver-challenge%2F%22%2C%22display%22%3A%22fullscreen%22%7D">
+<link rel="manifest" href="driver.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="umi-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="umi-192.png">
 <title>運転士チャレンジ</title>
 <style>
   * { box-sizing: border-box; }
@@ -641,8 +643,13 @@ function neededLegs(station) {
   return legs;
 }
 
-function startLeg(station) {
+function startLeg(station, tapped = false) {
   input.power = input.brake = false;
+  // タップ中に実際の案内を始める。自動運転の途中駅では発車時にまとめて読む。
+  greetingStarted = false;
+  if (touch && tapped) {
+    greetingStarted = speakJapanese(departureGreeting());
+  }
   chime([660, 880]);
   const missing = scene ? neededLegs(station).filter(leg => !scene.has(leg)) : [];
   const begin = () => {
@@ -750,7 +757,7 @@ function startGame() {
   syncCamera();
   boardAt(course.from);
   game.total = 0;
-  startLeg(course.from);
+  startLeg(course.from, true);
 }
 
 function finishLeg(error) {
@@ -782,7 +789,7 @@ function finishLeg(error) {
     `<p>${riders}</p>` +
     `<p>合計 <b>${game.total}点</b></p>`,
     last ? 'けっかを見る' : `つぎは ${STATIONS[nextStop(station)].name}へ`,
-    last ? showFinal : () => startLeg(station));
+    last ? showFinal : () => startLeg(station, true));
   // つぎの景色を、1区間ずつ先に作っておく
   const prepare = () => {
     if (!['result', 'dwell'].includes(game.mode) || game.target !== station) return;
@@ -1015,42 +1022,62 @@ function createTrainSound() {
 
 // 自動案内。駅名標と同じ読みがなを使い、通過駅は読まない。
 let announcement = null;
+let greetingStarted = false;
 function stopAnnouncement() {
+  greetingStarted = false;
   if (!announcement) return;
   announcement = null;
   window.speechSynthesis.cancel();
 }
 
-function announceStop(station, departure = false) {
-  if (document.hidden) return;
-  game.captionUntil = game.t + (departure ? 8 : 5);
-  game.captionPrefix = departure ? '次は、' : 'まもなく、';
-  if (!soundOn || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+function departureGreeting() {
+  let line = 'ジェイアールきゅうしゅう';
+  if (course === tsumaCourse) line = 'こくてつ、つません';
+  if (course === hososhimaCourse) line = 'こくてつ、ほそしません';
+  return line + 'をごりようくださいまして、ありがとうございます。';
+}
+
+function speakJapanese(words) {
+  if (document.hidden || !soundOn || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
   const speech = window.speechSynthesis;
-  if (!departure && announcement) return;
-  let greeting = '';
-  if (departure) {
-    let line = 'ジェイアールきゅうしゅう';
-    if (course === tsumaCourse) line = 'こくてつ、つません';
-    if (course === hososhimaCourse) line = 'こくてつ、ほそしません';
-    greeting = line + 'をごりようくださいまして、ありがとうございます。';
-  }
-  const message = new SpeechSynthesisUtterance(`${greeting}${game.captionPrefix}${station.kana}、${station.kana}です。`);
+  const message = new SpeechSynthesisUtterance(words);
   message.lang = 'ja-JP';
   message.rate = 0.92;
   const voices = speech.getVoices().filter(v => /^ja(-|_|$)/i.test(v.lang));
   const voice = voices.find(v => v.localService) || voices[0];
   if (voice) message.voice = voice;
   announcement = message;
-  message.onend = message.onerror = () => {
+  message.onend = () => {
     if (announcement === message) announcement = null;
   };
-  speech.speak(message);
+  message.onerror = () => {
+    if (announcement !== message) return;
+    greetingStarted = false;
+    announcement = null;
+  };
+  try {
+    if (speech.paused) speech.resume();
+    speech.speak(message);
+    return true;
+  } catch {
+    announcement = null;
+    return false;
+  }
+}
+
+function announceStop(station, departure = false) {
+  if (document.hidden) return;
+  game.captionUntil = game.t + (departure ? 8 : 5);
+  game.captionPrefix = departure ? '次は、' : 'まもなく、';
+  const greeting = departure && !greetingStarted ? departureGreeting() : '';
+  greetingStarted = false;
+  speakJapanese(`${greeting}${game.captionPrefix}${station.kana}、${station.kana}です。`);
 }
 
 function setSound(on) {
   soundOn = on;
   if (!on) stopAnnouncement();
+  if (on && game.mode === 'run') announceStop(STATIONS[game.target], !game.announced);
   if (audio) speaker.gain.setTargetAtTime(on ? 1 : 0, audio.currentTime, 0.02);
   $('mute').textContent = on ? '音: オン' : '音: オフ';
   $('mute').blur();
