@@ -342,6 +342,13 @@ const hososhimaCourse = {
   diesel: true, top: 45, note: '1972年旅客営業終了・全3駅・細島港へ走る3.5km',
 };
 const retiredCourses = [takachihoCourse, shortTakachiho, tsumaCourse, hososhimaCourse];
+function superExpress(from, to) {
+  return {
+    from, to, stops: [from, to], top: 500,
+    name: '超特急　' + STATIONS[from].name + ' → ' + STATIONS[to].name,
+    note: '特別モード・途中駅はすべて通過・最高500キロ',
+  };
+}
 const COURSES = [
   umiExpress,
   {
@@ -356,13 +363,14 @@ const COURSES = [
   dieselCourse(NICHINAN, NANGO),
   dieselCourse(ABURATSU, SHIBUSHI),
   dieselCourse(ABURATSU, NANGO),
+  // 短い西都城行きでも500キロで巡航してから減速できるようにする。
+  { ...superExpress(WEST_START, MIYAKONOJO + 1), acceleration: 1.3 },
   shortCourse(westExpress, 'ショート特急 宮崎 → 西都城', 1.85),
   westExpress,
   { from: WEST, to: MIYAKONOJO + 1, name: '日豊本線 南宮崎 → 西都城', note: '各駅にとまる・清武川と青井岳の山道、西都城の高架' },
   shortCourse(airportExpress, 'ショート特急 宮崎空港 → 延岡', 3.25),
   shortCourse(miyazakiToAburatsu, 'ショート日南線 宮崎 → 油津', 3.4),
-  { from: 0, to: NOBEOKA, stops: [0, NOBEOKA], top: 500,
-    name: "超特急　宮崎空港 → 延岡", note: "特別モード・途中駅はすべて通過・最高500キロ" },
+  superExpress(0, NOBEOKA),
   airportExpress,
   { from: 9, to: NOBEOKA, name: '日豊本線 高鍋 → 延岡', note: '各駅にとまる・美々津の実験線と日向市の高架' },
   { from: 3, to: NOBEOKA, name: '日豊本線 宮崎 → 延岡', note: '普通・全区間を走る・各駅にとまる' },
@@ -503,11 +511,11 @@ function scoreStop(error, late) {
 }
 
 // 駅間の距離から加速・定速・減速の時間を決める。短い区間では最高速になる前に減速する。
-function planRun(distance, speed = topSpeed()) {
-  const peak = Math.min(speed, Math.sqrt(2 * distance / (1 / POWER + 1 / BRAKE)));
-  const accelerate = peak / POWER;
-  const cruise = Math.max(0, distance - peak * peak / 2 * (1 / POWER + 1 / BRAKE)) / peak;
-  return { peak, accelerate, brakeAt: accelerate + cruise, end: accelerate + cruise + peak / BRAKE };
+function planRun(distance, speed = topSpeed(), acceleration = course.acceleration ?? POWER) {
+  const peak = Math.min(speed, Math.sqrt(2 * distance / (1 / acceleration + 1 / BRAKE)));
+  const accelerate = peak / acceleration;
+  const cruise = Math.max(0, distance - peak * peak / 2 * (1 / acceleration + 1 / BRAKE)) / peak;
+  return { acceleration, peak, accelerate, brakeAt: accelerate + cruise, end: accelerate + cruise + peak / BRAKE };
 }
 
 // 通過駅を含む全区間を1本の走行曲線として扱う。残りの制動距離から位置を求める。
@@ -527,7 +535,7 @@ function courseMinutes(c) {
 }
 
 function tripPlan(station, c = course, distance = game.length) {
-  const plan = planRun(distance, (c.top || MAX_SPEED) / 3.6);
+  const plan = planRun(distance, (c.top || MAX_SPEED) / 3.6, c.acceleration ?? POWER);
   if (station === FUKASUMI)
     return planView(plan, IRON_BRIDGE.start - 15, IRON_BRIDGE.end + 12);
   if (!c.umi || station !== AOSHIMA) return plan;
@@ -569,7 +577,7 @@ function driveAuto(dt) {
   input.brake = t >= plan.brakeAt && t < plan.end;
   let distance;
   if (input.power) {
-    game.v = POWER * t;
+    game.v = plan.acceleration * t;
     distance = game.v * t / 2;
   } else if (view && t >= view.approach && t < view.back) {
     // 海岸の前後で速度がとび変わらないよう、前後の曲線を25km/hでつなぐ。
@@ -612,7 +620,7 @@ function update(dt) {
   }
   if (autoDrive) driveAuto(travel);
   else {
-    const a = input.brake ? -BRAKE : input.power ? POWER : -COAST;
+    const a = input.brake ? -BRAKE : input.power ? game.plan.acceleration : -COAST;
     // 手動でも展望区間だけは、運転士が加速し続けても安全に徐行する。
     const limit = limitForView();
     game.v = Math.min(limit, Math.max(0, game.v + a * travel));
