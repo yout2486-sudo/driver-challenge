@@ -29,9 +29,10 @@
   button { font: inherit; font-weight: bold; border: 0; border-radius: 10px; color: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
   #next { background: #1d7a3a; font-size: 20px; padding: 10px 28px; margin-top: 6px; }
   #card button { display: block; margin: 8px auto 0; white-space: nowrap; touch-action: manipulation; }
-  #card #times { display: flex; justify-content: center; gap: 6px; }
-  #card #times button { margin: 0; background: #dbe5ec; color: #12304a; font-size: 16px; padding: 8px 14px; }
-  #card #times button[aria-pressed="true"] { background: #f0b429; }
+  #card #weather { margin: 6px 0; }
+  #card :is(#times,#weather) { display: flex; justify-content: center; gap: 6px; }
+  #card :is(#times,#weather) button { margin: 0; background: #dbe5ec; color: #12304a; font-size: 16px; padding: 8px 14px; }
+  #card :is(#times,#weather) button[aria-pressed="true"] { background: #f0b429; }
   .other small { display: block; font-size: 12px; font-weight: normal; margin-top: 2px; }
   .other:has(small) { background: #b3372b; }
   .other { background: #1c62a8; font-size: 17px; padding: 9px 22px; }
@@ -516,6 +517,11 @@ const TIMES = [
     haze: [0.085, 0.1, 0.17], top: [0.012, 0.02, 0.06], far: [0.05, 0.065, 0.115], near: [0.03, 0.045, 0.075], cloud: [0.12, 0.14, 0.22], shade: [0.05, 0.06, 0.11], shine: [0.03, 0.045, 0.1], sun: [0.95, 0.95, 0.85], tint: [6, 10, 44, .66] },
 ];
 let time = TIMES[1];
+const weatherNames = ['晴天','晴れ','曇り','雨'];
+let weather = 1;
+function morningMist(leg) {
+  return isKitto(leg) && time === TIMES[0] && weather < 2 ? .68 : 0;
+}
 let course = COURSES.find(c => c.from === 0 && c.to === 3);
 const $ = id => document.getElementById(id);
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
@@ -951,7 +957,7 @@ function showTitle(retired = false, selectedMode = false) {
     '<div id="driving" role="group" aria-label="運転モード">' +
     '<button id="manual" aria-pressed="true">自分で運転</button>' +
     '<button id="auto" aria-pressed="false">完全自動運転</button></div>' +
-    '<p id="guide"></p><p>時間帯とコースをえらんでね（時間は自動運転の目安）</p><div id="times"></div>',
+    '<p id="guide"></p><p>時間帯・天気・コースをえらんでね（時間は自動運転の目安）</p><div id="times"></div><div id="weather" role="group" aria-label="天気"></div>',
     label(list[0]), go(list[0]), list.slice(1).map(c => [label(c), go(c)]));
   $('titleBingo').hidden = !scene;
   $('titleBingo').onclick = beginBingo;
@@ -971,6 +977,16 @@ function showTitle(retired = false, selectedMode = false) {
   $('auto').onclick = () => chooseMode(true);
   chooseMode(selectedMode);
   $('card').scrollTop = 0;
+  weatherNames.forEach((name,i) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.setAttribute('aria-pressed', weather === i);
+    button.onclick = () => {
+      weather = i;
+      for (const b of $('weather').children) b.setAttribute('aria-pressed', b === button);
+    };
+    $('weather').append(button);
+  });
   for (const t of TIMES) {
     const button = document.createElement('button');
     button.textContent = t.name;
@@ -5268,7 +5284,7 @@ uniform vec3 uEye, uSun, uLight3, uSkyLight, uGroundLight, uHaze, uShine, uForwa
 // 外から見るとき、手前の壁や上屋が編成に重なる部分を切り取る。
 uniform vec4 uCut; uniform float uCutHeight;
 uniform vec2 uPortals[3]; // 各トンネルの入口と出口（区間内の距離）
-uniform float uTime, uNight, uCity, uFields, uMist; uniform vec4 uStations; uniform vec2 uStationLight; uniform sampler2DShadow uShadow; uniform sampler2D uSigns;
+uniform float uTime, uNight, uCity, uFields, uMist, uWet; uniform vec4 uStations; uniform vec2 uStationLight; uniform sampler2DShadow uShadow; uniform sampler2D uSigns;
 out vec4 color;
 ${GLSL_NOISE}
 float shadow() {
@@ -5507,7 +5523,7 @@ void main() {
     }
     vec3 beam = vW - uEye - vec3(0, -1.2, 0); // 電車のヘッドライト
     float away = length(beam);
-    lights += vec3(1., .95, .82) * smoothstep(.93, .998, dot(beam / away, uForward)) * (.3 + .7 * max(dot(N, -beam / away), 0.)) * 1.9 / (1. + away * away * .0007);
+    lights += vec3(1., .95, .82) * smoothstep(.93 - .11*uWet, .998, dot(beam / away, uForward)) * (.3 + .7 * max(dot(N, -beam / away), 0.)) * (1.9 + 2.4*uWet) / (1. + away * away * mix(.0007,.00022,uWet));
   }
   vec3 o = c * (sun * uLight3 + ambient * .85 + lights * uNight) + c * glow * mix(1., .15, uNight) + bright * uNight;
   if (gloss > 0.) {
@@ -5560,6 +5576,8 @@ void main() {
     o = mix(o,farWater,smoothstep(120.,750.,range));
     fog *= .32;
   }
+  o *= mix(vec3(1.),vec3(.75,.81,.89),uWet * (1.-uNight));
+  fog = mix(fog,1.,uWet*.65*smoothstep(85.,460.,vZ));
   fog *= 1. - covered;
   color = vec4(mix(o, uHaze, fog), 1);
 }`;
@@ -5590,7 +5608,7 @@ const SKY_VERTEX = `#version 300 es
 out vec2 vP; void main() { vP = vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1); gl_Position = vec4(vP, 0, 1); }`;
 const SKY_FRAGMENT = `#version 300 es
 precision highp float;
-in vec2 vP; uniform mat4 uView; uniform vec3 uProj, uSun, uHaze, uTop, uFar, uNear, uCloud, uShade, uDisk; uniform float uOpenSea, uKitto, uKirishima, uRidgeMix; uniform float uTime, uNight; out vec4 color;
+in vec2 vP; uniform mat4 uView; uniform vec3 uProj, uSun, uHaze, uTop, uFar, uNear, uCloud, uShade, uDisk; uniform float uWeather, uOpenSea, uKitto, uKirishima, uRidgeMix; uniform float uTime, uNight; out vec4 color;
 ${GLSL_NOISE}
 void main() {
   vec3 dir = normalize(transpose(mat3(uView)) * vec3(vP.x / uProj.x, (vP.y - uProj.z) / uProj.y, -1));
@@ -5614,6 +5632,11 @@ void main() {
   vec3 cumulus = mix(uCloud, uShade, .78 * under);
   cumulus += (1.-dark)*uDisk*.29 * (1.-smoothstep(.54,.69,d)) * (.4+toward);
   c = mix(c, cumulus, cloud * .94);
+  if (uWeather < .5) c = mix(uHaze, uTop * vec3(.72,.88,1.), pow(up,.48)) + uDisk * smoothstep(.9991,.9996,toward);
+  if (uWeather > 1.5) {
+    vec3 grey = mix(vec3(.55,.62,.68),vec3(.12,.16,.22),smoothstep(.18,.88,d));
+    c = grey * mix(1.,.13,dark) * (uWeather > 2.5 ? .69 : 1.);
+  }
   float back = .035 + .05 * fbm(vec2(az * 5. + 3., 1.)) + .006 * vnoise(vec2(az * 60., 2.));
   float front = .008 + .045 * fbm(vec2(az * 8. + 40., 7.)) + .005 * vnoise(vec2(az * 110., 5.));
   float sea = uOpenSea * smoothstep(.018, .27, -dir.x);
@@ -6011,6 +6034,7 @@ function createScene() {
     gl.uniform1f(sky.u('uOpenSea'), smooth(0.04, 0.65, seaView(leg, pos)));
     gl.uniform1f(sky.u('uTime'), performance.now() / 1000);
     gl.uniform1f(sky.u('uNight'), time.night);
+    gl.uniform1f(sky.u('uWeather'), weather);
     gl.uniform3fv(sky.u('uSun'), SUN);
     for (const [name, value] of [['uHaze', time.haze], ['uTop', time.top], ['uFar', time.far], ['uNear', time.near], ['uCloud', time.cloud], ['uShade', time.shade], ['uDisk', time.sun]])
       gl.uniform3fv(sky.u(name), value);
@@ -6023,6 +6047,7 @@ function createScene() {
     gl.uniformMatrix4fv(main.u('uCar'), false, identity);
     gl.uniform4f(main.u('uCut'), 0,0,0,0);
     gl.uniform1f(main.u('uTime'), performance.now() / 1000);
+    gl.uniform1f(main.u('uWet'), weather === 3 ? 1 : weather === 2 ? .78 : 0);
     gl.uniform3fv(main.u('uSun'), SUN);
     for (const [name, value] of [['uLight3', time.light], ['uSkyLight', time.sky], ['uGroundLight', time.ground], ['uHaze', time.haze], ['uShine', time.shine], ['uForward', unit([forward[0], forward[1] - 0.03, forward[2]])]])
       gl.uniform3fv(main.u(name), value);
@@ -6040,7 +6065,7 @@ function createScene() {
       tunnelsAt(q).forEach(([a, b], j) => { portals[j * 2] = a; portals[j * 2 + 1] = b; });
       gl.uniform2fv(main.u('uPortals[0]'), portals);
       gl.uniform1f(main.u('uFields'), isKitto(q) ? 1 : 0);
-      gl.uniform1f(main.u('uMist'), isKitto(q) && (time === TIMES[0] || time === TIMES[2]) ? 0.38 : 0);
+      gl.uniform1f(main.u('uMist'), morningMist(q));
       gl.uniform1f(main.u('uCity'), riverAt(q)?.name === RIVER.name ? -(riverAt(q).end + 24) : 0);
       gl.uniform4f(main.u('uStations'), 0, level(q, 0) + 1, length, level(q, length) + 1);
       gl.uniform2f(main.u('uStationLight'), power(q), power(q + 1));
@@ -6207,6 +6232,19 @@ function drawWindow() {
 function drawFront() {
   scene.render(game.leg, game.target, game.pos, game.v, quality, frontView ? 0 : windowSide);
   ctx.drawImage(scene.canvas, 0, 0, W, VIEW_H);
+  if (weather === 3 && !inTunnel(game.leg,game.pos)) {
+    const t = performance.now() / 1000;
+    ctx.save();
+    ctx.strokeStyle = time.night ? '#d6edff64' : '#f1f9ff94';
+    ctx.beginPath();
+    for(let i=0;i<W/4;i++) {
+      const x = (noise(i+42)*W+t*42)%W, y = (noise(i+87)*VIEW_H+t*(365+noise(i)*240))%VIEW_H;
+      ctx.moveTo(x,y);
+      ctx.lineTo(x+1.5,y+8+noise(i)*10);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   checkScenery();
   let marked = 0;
   for (const { x, y, id } of sightings) {
