@@ -108,7 +108,10 @@
   #changeBook, #card #titleBingo { background: #18598a; padding: 8px 12px; margin: 0 0 8px; }
   #card #titleBingo, #card #titleGuide { display: inline-block; }
   #card #titleGuide { background: #17655e; padding: 8px 12px; margin: 0 4px 8px; }
-  #albumList[hidden] { display: none; }
+  #restartBook { background: #993e31; padding: 8px 12px; margin-bottom: 8px; }
+  #albumList[hidden], #album #restartBook[hidden] { display: none; }
+  #crossingBook { text-align:left; font-size:14px; margin-bottom:12px; }
+  #crossingBook summary { cursor:pointer; color:#135584; font-weight:bold; }
   #guideBook { text-align: left; font-size: 14px; line-height: 1.6; }
   #guideBook summary { color: #135584; cursor: pointer; font-weight: bold; }
   #guideBook h3 { margin: 10px 0 2px; font-size: 15px; }
@@ -127,6 +130,8 @@
   #options #rideBingo, #stopBingo { background: #18598a; }
   #stopBingo { padding: 8px 12px; margin-bottom: 8px; }
   #options #rideBingo[hidden], #card #titleBingo[hidden], #stopBingo[hidden] { display: none; }
+  #options #horn { background: #ad421b; }
+  #horn:disabled { opacity: .55; }
   #options #albumButton { background: #865219; }
   #view { touch-action: manipulation; }
   #card #titleAlbum { background: #865219; padding: 7px 14px; display: inline-block; margin: 2px 4px 7px; }
@@ -166,6 +171,7 @@
     <button id="look" hidden>右を見る →</button>
     <button id="rideBingo" hidden>ビンゴを行う</button>
     <button id="albumButton">すれちがい図鑑</button>
+    <button id="horn">警笛</button>
     <button id="mute">音: オン</button>
     <button id="fullscreen" hidden>全画面</button>
   </div>
@@ -175,8 +181,14 @@
   <p id="albumHint"></p>
   <button id="changeBook">車窓ビンゴへ</button>
   <button id="stopBingo" hidden>ビンゴを休む</button>
+  <button id="restartBook">最初からやり直す</button>
   <div id="albumList"></div>
   <section id="bingoPage" hidden>
+    <details id="crossingBook">
+      <summary>踏切マップ（日豊本線・日南線）</summary>
+      <p>左の駅からのゲーム内の距離だよ。通過駅でもそこから数えるよ。</p>
+      <ul id="crossingGuide"></ul>
+    </details>
     <div id="bingoGrid"></div>
     <p>コースを変えてもつづきから遊べるよ。完全自動運転がおすすめ！</p>
     <details id="guideBook">
@@ -1001,6 +1013,33 @@ function startAudio() {
     train = createTrainSound();
   }
   if (audio.state === 'suspended') audio.resume();
+}
+
+let hornReady = 0;
+$('horn').onclick = () => {
+  if (game.mode !== 'run' || !soundOn || performance.now() < hornReady) return;
+  startAudio();
+  const t = audio.currentTime;
+  for (const hz of [370, 466, 554]) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.linearRampToValueAtTime(hz * .975, t + .85);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(.085,t+.06);
+    gain.gain.setTargetAtTime(0,t+.65,.09);
+    osc.connect(gain).connect(speaker);
+    osc.start(t);
+    osc.stop(t+1.3);
+  }
+  hornReady = performance.now() + 10000;
+  refreshHorn();
+};
+function refreshHorn() {
+  const left = Math.ceil((hornReady - performance.now()) / 1000);
+  const label = left > 0 ? '警笛 ' + left + '秒' : '警笛';
+  if ($('horn').textContent !== label) $('horn').textContent = label;
+  $('horn').disabled = left > 0 || !soundOn || game.mode !== 'run';
 }
 
 function chime(notes) {
@@ -1963,7 +2002,22 @@ function checkScenery() {
   }
 }
 
+// 踏切マップの駅順を進行方向に並べ、短縮したゲーム内の距離で指定。
+const crossingSites = new Map([
+  [4, [[212,'入道'],[417,'水町'],[612,'白拍子']]],
+  [5, [[323,'芳士第3'],[810,'南の端']]],
+  [NICHINAN + 2, [[312,'ゴルフ場入口'],[495,'南方']]],
+  [NICHINAN + 3, [[218,'郡司分'],[728,'江佐原下']]],
+]);
 function showBingo(guide = false) {
+  if (!$('crossingGuide').childElementCount) {
+    for (const [leg, sites] of crossingSites) {
+      const row = document.createElement('li');
+      row.textContent = STATIONS[leg].name + ' → ' + STATIONS[leg+1].name + '：' +
+        sites.map(([s,name]) => name + '（約' + s + 'm）').join('、');
+      $('crossingGuide').append(row);
+    }
+  }
   const grid = $('bingoGrid');
   if (!$('riverGuide').childElementCount) {
     const bridges = new Map();
@@ -2006,7 +2060,33 @@ function showBingo(guide = false) {
   }
 }
 
+$('restartBook').onclick = () => {
+  const bingo = $('albumList').hidden;
+  const question = bingo ? 'ビンゴのマスだけを全部消してやり直す？ 図鑑は残るよ。'
+    : '図鑑の列車と初めて見た駅を全部消してやり直す？ ビンゴは残るよ。';
+  if (!confirm(question)) return;
+  try {
+    localStorage.removeItem(bingo ? bingoKey : albumKey);
+  } catch {
+    alert('記録を消せなかったよ。今のまま続けるね。');
+    return;
+  }
+  if (bingo) {
+    stamps = 0;
+    updateBingoButtons();
+    showBingo();
+  } else {
+    discoveries.clear();
+    albumCount();
+    $('albumButton').click();
+  }
+  needsDraw = true;
+};
+
 function openCollection(bingo) {
+  $('restartBook').textContent = (bingo ? 'ビンゴ' : '図鑑') + 'を最初からやり直す';
+  $('restartBook').hidden = bingo && !bingoActive;
+  $('restartBook').disabled = bingo ? stamps === 0 : discoveries.size === 0;
   $('albumList').hidden = bingo;
   $('bingoPage').hidden = !bingo;
   $('stopBingo').hidden = !bingo || !bingoActive;
@@ -2537,6 +2617,26 @@ function buildLeg(leg, consist = null) {
 
   // 南宮崎の南側。道路が線路の下を通り、両側で地上へ戻る。
   // 近くのレールは上面・首・底を別の面にする。まくらぎは裏を省き、金具は上面のUVで描く。
+  if (crossingSites.has(leg)) {
+    const yellow = [.98,.68,.03], black = [.045,.044,.04];
+    const crossing = s => {
+      const y = lvl(s);
+      const slab = (c,x,w,h,b,z,t) => box(c,M.plain,x-w/2,x+w/2,y+h,y+b,s+z,s+z+t);
+      for (const side of [-1,1]) {
+        slab([.31,.32,.33],side*10.33,19.34,-.32,.17,-2,4);
+        const x = side*3.5;
+        for(let i=0;i<12;i++) slab(i%2?yellow:black,x,.14,i*.32,(i+1)*.32,-2.6,.15);
+        for(const dir of [-1,1]) {
+          for(let i=-6;i<=6;i++) slab(Math.abs(i)%2?black:yellow,x+i*.13,.15,3.48+dir*i*.105,3.7+dir*i*.105,-2.82,.12);
+          slab(black,x+dir*.27,.52,2.46,2.96,-2.86,.32);
+          slab([1,.02,.01],x+dir*.27,.33,2.55,2.87,-2.89,.04);
+        }
+        for(let i=0;i<14;i++) slab(i%2?black:yellow,x+side*i*.41,.43,.92,1.04,-2.48,.12);
+      }
+      slab([.29,.3,.31],0,.86,.08,.17,-2,4);
+    };
+    for (const [s] of crossingSites.get(leg)) crossing(s);
+  }
   function track(offset, from, to, railLevel = lvl) {
     for (const r of [-.5335, .5335]) {
       const strip = (a,h,b,k,c,m) => ribbon(c,m,from,to,2.5,
@@ -2553,8 +2653,10 @@ function buildLeg(leg, consist = null) {
     for (let z = from; z < Math.min(to, d + 260); z += pitch) {
       const q = Math.min(z+.238, to), x = offset(z), b = offset(q), y = railLevel(z), h = railLevel(q);
       const seed = Math.floor(z/pitch), l = .44 + noise(seed) * .16;
+      // 南宮崎の構内は3路線共通。駅の中心から離れるにつれて木製からコンクリートに戻す。
+      const yard = depotAt === null ? 0 : 1 - smooth(105, 205, Math.abs(z - depotAt));
       const wood = onRiver(leg,z) || leg >= TAKACHIHO || leg >= NICHINAN+2 && leg < WEST_START;
-      const col = wood ? [l*.73,l*.55,l*.4] : [l,l*.97,l*.93];
+      const col = wood ? [l*.73,l*.55,l*.4] : [l*(1-.38*yard),l*(.97-.55*yard),l*(.93-.66*yard)];
       const p = (r,up) => P(x+r,y+up,z), t = (r,up) => P(b+r,h+up,q);
       quad(col,M.sleeper,p(-1.04,.075),p(1.04,.075),t(1.04,.075),t(-1.04,.075),
         [-1.04,0],[1.04,0],[1.04,1],[-1.04,1]);
@@ -6227,6 +6329,7 @@ function drawHint() {
 }
 
 function drawHud() {
+  refreshHorn();
   const left = remaining();
   const waiting = game.mode === 'dwell' || game.mode === 'paused' && game.resumeMode === 'dwell';
   if (autoDrive) {
