@@ -39,7 +39,7 @@
   #controls button { font-size: 20px; padding: 18px 4px; }
   #brake { background: #b3372b; }
   #power { background: #1c62a8; }
-  #options { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
+  #options { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
   #options button { background: #3d566a; font-size: 15px; padding: 10px 14px; }
   #options #follow { background: #125f80; }
   #options #follow[aria-pressed="true"] { background: #975019; }
@@ -99,6 +99,41 @@
     #autoBar button { font-size: 12px; padding: 7px; opacity: .85; }
     #autoBar strong { display: none; }
   }
+  #album { width: min(92vw,510px); max-height: 88dvh; border: 0; border-radius: 16px; color: #12304a; padding: 14px; }
+  #album::backdrop { background: #081b30bc; }
+  #album header { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: white; padding-bottom: 6px; }
+  #albumTitle { font-size: clamp(16px,4vw,21px); margin: 0; }
+  #closeAlbum { background: #12675c; padding: 9px 14px; }
+  #albumHint { font-size: 14px; margin: 6px 0 12px; }
+  #changeBook, #card #titleBingo { background: #18598a; padding: 8px 12px; margin: 0 0 8px; }
+  #card #titleBingo { display: inline-block; }
+  #albumList[hidden] { display: none; }
+  #guideBook { text-align: left; font-size: 14px; line-height: 1.6; }
+  #guideBook summary { color: #135584; cursor: pointer; font-weight: bold; }
+  #guideBook h3 { margin: 10px 0 2px; font-size: 15px; }
+  #guideBook ul { margin: 0; padding-left: 20px; }
+  #guideBook li { margin: 4px 0; }
+  #bingoGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+  #bingoGrid div { padding: 8px 3px; text-align: center; border-radius: 9px; background: #e6eef4; font-size: 14px; }
+  #bingoGrid b { display: block; margin: 4px 0; color: #145a8e; }
+  #bingoGrid .seen { background: #b8f1ce; color: #10452c; }
+  #bingoPage p { font-size: 13px; }
+  #albumList { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 8px; }
+  #albumList div { font-size: 15px; background: #e7f2f6; text-align: center; border-radius: 10px; padding: 10px 4px; }
+  #albumList canvas { border-radius: 6px; width: 60px; height: 60px; margin: 0 auto 5px; }
+  #albumList small { display: block; margin-top: 4px; }
+  #foundTrain { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); background: #10334bec; color: #ffdf75; font-weight: bold; border-radius: 16px; padding: 6px 12px; pointer-events: none; white-space: nowrap; }
+  #options #rideBingo, #stopBingo { background: #18598a; }
+  #stopBingo { padding: 8px 12px; margin-bottom: 8px; }
+  #options #rideBingo[hidden], #card #titleBingo[hidden], #stopBingo[hidden] { display: none; }
+  #options #albumButton { background: #865219; }
+  #view { touch-action: manipulation; }
+  #card #titleAlbum { background: #865219; padding: 7px 14px; display: inline-block; margin: 2px 4px 7px; }
+  #card #routeGroup { display: inline-block; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #foundTrain { position: fixed; top: 24%; }
+    #albumList { grid-template-columns: repeat(3,1fr); }
+  }
 </style>
 </head>
 <body>
@@ -111,6 +146,7 @@
   </div>
   <div id="stage">
     <canvas id="view" width="960" height="440"></canvas>
+    <div id="foundTrain" role="status" hidden></div>
     <div id="panel"><div id="card"></div></div>
   </div>
   <div id="controls">
@@ -127,10 +163,43 @@
     <button id="follow" aria-pressed="false" hidden>外から見る</button>
     <button id="switch">車窓を見る</button>
     <button id="look" hidden>右を見る →</button>
+    <button id="rideBingo" hidden>ビンゴを行う</button>
+    <button id="albumButton">すれちがい図鑑</button>
     <button id="mute">音: オン</button>
     <button id="fullscreen" hidden>全画面</button>
   </div>
 </main>
+<dialog id="album" aria-labelledby="albumTitle">
+  <header><h2 id="albumTitle"></h2><button id="closeAlbum">戻る</button></header>
+  <p id="albumHint"></p>
+  <button id="changeBook">車窓ビンゴへ</button>
+  <button id="stopBingo" hidden>ビンゴを休む</button>
+  <div id="albumList"></div>
+  <section id="bingoPage" hidden>
+    <div id="bingoGrid"></div>
+    <p>コースを変えてもつづきから遊べるよ。完全自動運転がおすすめ！</p>
+    <details id="guideBook">
+      <summary>もっと探そう！ 車窓名所ガイド（ビンゴのほかの景色）</summary>
+      <h3>駅の近く</h3>
+      <ul>
+        <li>南宮崎の車両基地：南宮崎に着く前に「外から見る」で左右を切りかえよう。</li>
+        <li>宮崎駅東口：科学技術館のドームとロケット、駅前のビルを探そう。</li>
+        <li>日豊本線：日向市の高架駅、高鍋の木造駅舎、青井岳の山道、西都城の高架駅。</li>
+        <li>妻線：妻駅の左に木造駅舎。佐土原行きの列車と行きちがうよ。</li>
+        <li>細島線：伊勢ケ浜から細島へ。右に貨物線、正面に細島港。</li>
+      </ul>
+      <h3>海と山</h3>
+      <ul>
+        <li>日南線の左：折生迫から伊比井までは、トンネルの合間に日向灘が見えるよ。小内海の近くは巾着島も探そう。</li>
+        <li>伊比井 → 北郷：谷之城トンネル。油津 → 大堂津 → 南郷の左には漁船と沖の島々。</li>
+        <li>福島高松 → 大隅夏井 → 志布志：左に志布志湾と海沿いの道路。</li>
+        <li>吉都線：朝と夕方は田んぼの霧。高千穂線は鉄橋から岩戸川を見下ろせるよ。</li>
+      </ul>
+      <h3>川をわたる区間（左右どちらでも）</h3>
+      <ul id="riverGuide"></ul>
+    </details>
+  </section>
+</dialog>
 <script>
 'use strict';
 
@@ -372,8 +441,10 @@ const COURSES = [
   shortCourse(miyazakiToAburatsu, 'ショート日南線 宮崎 → 油津', 3.4),
   superExpress(0, NOBEOKA),
   airportExpress,
+  { from: 0, to: NOBEOKA, local817: true, name: '普通 817系　宮崎空港 → 延岡',
+    note: '銀色の2両編成・各駅にとまる・最高120キロ' },
   { from: 9, to: NOBEOKA, name: '日豊本線 高鍋 → 延岡', note: '各駅にとまる・美々津の実験線と日向市の高架' },
-  { from: 3, to: NOBEOKA, name: '日豊本線 宮崎 → 延岡', note: '普通・全区間を走る・各駅にとまる' },
+  { from: 3, to: NOBEOKA, local817: true, name: '日豊本線 817系 宮崎 → 延岡', note: '普通・全区間を走る・各駅にとまる' },
   { from: 0, to: 3 },
   dieselCourse(NICHINAN, AOSHIMA),
   dieselCourse(AOSHIMA, ABURATSU),
@@ -770,8 +841,10 @@ function drawBoarding(now) {
 }
 
 function startGame() {
+  $('foundTrain').hidden = true;
   setAuto(autoDrive);
   $('autoBar').hidden = false;
+  $('rideBingo').hidden = !scene;
   game.stopsMade = 0;
   game.crowdSeed = Math.floor(Math.random() * 100000);
   game.riders = [];
@@ -851,17 +924,25 @@ function showTitle(retired = false, selectedMode = false) {
   };
   const go = c => () => { course = c; startGame(); };
   game.mode = 'title';
+  $('rideBingo').hidden = true;
+  $('foundTrain').hidden = true;
   game.loadTicket = null;
   $('autoBar').hidden = true;
   setAuto(false);
   showCard(
     (archive ? '<h1>廃線の旅</h1>' : '<h1>運転士チャレンジ</h1>') +
+    '<button id="titleBingo">ビンゴを行う</button>' +
+    '<button id="titleAlbum">すれちがい図鑑</button>' +
     '<button id="routeGroup">' + (archive ? '← いつものコースへ' : '廃線の旅') + '</button>' +
     '<div id="driving" role="group" aria-label="運転モード">' +
     '<button id="manual" aria-pressed="true">自分で運転</button>' +
     '<button id="auto" aria-pressed="false">完全自動運転</button></div>' +
     '<p id="guide"></p><p>時間帯とコースをえらんでね（時間は自動運転の目安）</p><div id="times"></div>',
     label(list[0]), go(list[0]), list.slice(1).map(c => [label(c), go(c)]));
+  $('titleBingo').hidden = !scene;
+  $('titleBingo').onclick = beginBingo;
+  updateBingoButtons();
+  $('titleAlbum').onclick = () => $('albumButton').click();
   $('routeGroup').onclick = () => showTitle(!archive, autoDrive);
   const chooseMode = auto => {
     autoDrive = auto;
@@ -1014,7 +1095,7 @@ function createTrainSound() {
 
   let lastPos = 0, lastBrake = false, lastV = 0;
   function update() {
-    const running = game.mode === 'run', v = running ? game.v : 0, n = v / (120 / 3.6);
+    const running = !album.open && game.mode === 'run', v = running ? game.v : 0, n = v / (120 / 3.6);
     const onBridge = running && onRiver(game.leg, game.pos), braking = running && input.brake && v > 0.05;
     const tunnel = running && inTunnel(game.leg, game.pos);
     ease(roll.gain.gain, (tunnel ? 0.62 : 0.42) * n ** 0.75 * (onBridge ? 0.7 : 1));
@@ -1268,7 +1349,7 @@ function drawPlane(x, y) {
 }
 
 function drawTrain() {
-  for (let car = 0; car < (course.umi ? 2 : 5); car++) {
+  for (let car = 0; car < (course.umi || course.local817 ? 2 : 5); car++) {
     const x = FRONT - (car + 1) * 160;
     rect(course.umi ? '#fffaf0' : course.diesel ? '#f1dfb8' : course.top ? '#596067' : '#d8dde1', x + 2, 262, 156, 74); // 特急はこい灰色
     if (course.umi) {
@@ -1277,8 +1358,10 @@ function drawTrain() {
       for (let f = 0; f < 35; f++) rect('#daa571', x + 5 + f * 4.4, 271, 1, 48);
       rect('#673e29', x + 2, 318, 156, 3);
     } else {
-      rect(TRAIN_COLOR, x + 2, 262, 156, 9);
-      rect(TRAIN_COLOR, x + 2, 318, 156, 6);
+      const stripe = course.local817 ? '#263a46' : TRAIN_COLOR;
+      rect(stripe, x + 2, 262, 156, 9);
+      rect(stripe, x + 2, 318, 156, 6);
+      if (course.local817) text('817', x + 72, 315, 11, '#113857');
     }
     for (let i = 0; i < 3; i++) {
       rect('#9aa5ad', x + 18 + i * 48, 276, 20, 58);
@@ -1721,6 +1804,207 @@ const stock = {
   old: { tile: 5, color: [.93,.8,.58], paint: '#f7dca0', display: '普通' },
 };
 const CAR_SIDE = 136, CAR_FACE = 144;
+// 図鑑は車両の番号と初めて見つけた駅だけを端末に保存する。
+const albumKey = 'driver.trainAlbum.v1';
+const species = [
+  ['海幸山幸', '南宮崎の車両基地・南郷'],
+  ['キハ40', '南宮崎の車両基地・油津'],
+  ['787系', '宮崎・南宮崎'],
+  ['817系', '南宮崎・佐土原'],
+  ['713系 サンシャイン', '宮崎空港発の田吉・宮崎'],
+  ['キハ20', '廃線の旅・妻線の妻駅'],
+];
+const discoveries = new Map();
+const sightings = [];
+const portraits = document.createElement('canvas');
+portraits.width = 6 * 144;
+portraits.height = 72;
+const album = $('album');
+let savedAlbum = true;
+try {
+  const data = JSON.parse(localStorage.getItem(albumKey) || '{}');
+  species.forEach((_, id) => {
+    if (Number.isInteger(data?.[id]) && STATIONS[data[id]]) discoveries.set(id, data[id]);
+  });
+} catch { savedAlbum = false; }
+
+function albumCount() {
+  $('albumButton').textContent = '図鑑 ' + discoveries.size + '/' + species.length;
+}
+albumCount();
+$('albumButton').onclick = () => {
+  const list = $('albumList');
+  list.replaceChildren();
+  species.forEach(([name, hint], id) => {
+    const entry = document.createElement('div');
+    const found = discoveries.has(id);
+    const face = document.createElement('canvas');
+    face.width = face.height = 72;
+    const pen = face.getContext('2d');
+    if (!found) pen.filter = 'brightness(0.24)';
+    pen.drawImage(portraits, id * 144, 0, 144, 72, 0, 0, 72, 72);
+    const title = document.createElement('strong');
+    title.textContent = found ? name : '？？？';
+    const detail = document.createElement('small');
+    detail.textContent = found ? '初めて見た駅　' + STATIONS[discoveries.get(id)].name : hint;
+    entry.append(face, title, detail);
+    list.append(entry);
+  });
+  $('albumTitle').textContent = 'すれちがい図鑑　' + discoveries.size + ' / ' + species.length;
+  $('albumHint').textContent = (scene ? '運転中にほかの列車や黄色い丸をタップ！ 駅で停車中の列車も集められるよ。' : '列車を集めるには3D表示が必要です。') +
+    (savedAlbum ? '' : ' この画面を閉じると記録が消えることがあります。');
+  openCollection(false);
+};
+$('closeAlbum').onclick = () => album.close();
+album.onclose = () => { before = performance.now(); };
+
+$('view').addEventListener('click', event => {
+  if (album.open || !['run', 'dwell', 'paused'].includes(game.mode)) return;
+  const bounds = $('view').getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * W / bounds.width;
+  const y = (event.clientY - bounds.top) * H / bounds.height;
+  if (y >= VIEW_H) return;
+  let hit, best = Infinity;
+  for (const spot of sightings) {
+    const score = Math.hypot(x - spot.x, y - spot.y);
+    if (score <= spot.radius && score < best) { hit = spot; best = score; }
+  }
+  if (!hit) return;
+  const { id, station } = hit;
+  const fresh = !discoveries.has(id);
+  if (fresh) {
+    discoveries.set(id, station);
+    try {
+      localStorage.setItem(albumKey, JSON.stringify(Object.fromEntries(discoveries)));
+      savedAlbum = true;
+    } catch { savedAlbum = false; }
+    albumCount();
+  }
+  notifyFind((fresh ? '発見！ ' : '登録ずみ　') + species[id][0] +
+    '　' + discoveries.size + '/' + species.length + (fresh && discoveries.size === species.length ? ' 全車そろった！' : ''));
+});
+
+function notifyFind(message) {
+  const toast = $('foundTrain');
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(foundTimer);
+  foundTimer = setTimeout(() => { toast.hidden = true; }, 2300);
+}
+let foundTimer;
+
+// 進行方向を基準に左は -1、右は 1、0 は両側。各区間の位置はゲーム内のメートル。
+const WINDOW_BACK = 14;
+const scenery = [
+  ['飛行機', '宮崎空港発・田吉まで', 1, (leg, s) => leg === 0 && s < 150],
+  ['大淀川', '南宮崎〜宮崎', 0, (leg, s) => riverAt(leg)?.name === RIVER.name && onRiver(leg, s)],
+  ['宮崎科学技術館', '南宮崎から宮崎の手前は右、宮崎から南宮崎へは左', leg => leg === 2 ? 1 : -1,
+    (leg, s, d) => leg === 2 && d - s >= 160 && d - s <= 270 ||
+      (leg === NICHINAN || leg === WEST_START) && s >= 108 && s <= 214],
+  ['木の花ドーム', '木花 → 運動公園', -1, (leg, s, d) => leg === NICHINAN + 4 && Math.abs(s - d * .54) < 64],
+  ['鬼の洗濯板', '内海 → 小内海', -1, (leg, s) => leg === AOSHIMA + 2 && s >= 95 && s <= 460],
+  ['霧島連山', '小林から吉松までの駅を出たあと', -1, (leg, s) => leg >= KOBAYASHI && leg < TAKACHIHO && s > 145 && s < 310],
+  ['リニア実験線', '都農 → 東都農 → 美々津', 1, (leg, s) => (leg === 11 || leg === 12) && s > 260 && s < 440],
+  ['高千穂鉄橋', '廃線の旅・深角 → 天岩戸', 0, (leg, s) => leg === FUKASUMI && s >= IRON_BRIDGE.start && s <= IRON_BRIDGE.end],
+  ['保存SL', '鶴丸 → 吉松の到着前', 1, (leg, s, d) => leg === YOSHIMATSU - 1 && d - s > 87 && d - s < 182],
+];
+const bingoKey = 'driver.scenery.v1';
+const fullCard = (1 << scenery.length) - 1;
+// 左上から順に1ビットずつ。横3列、縦3列、ななめ2列。
+const lines = [0b000000111, 0b000111000, 0b111000000,
+  0b001001001, 0b010010010, 0b100100100, 0b100010001, 0b001010100];
+const lineCount = mask => lines.filter(line => (mask & line) === line).length;
+let stamps = 0, canSaveBingo = true;
+try {
+  const value = Number(localStorage.getItem(bingoKey));
+  if (Number.isInteger(value) && value >= 0 && value <= fullCard) stamps = value;
+} catch { canSaveBingo = false; }
+
+let bingoActive = false;
+function updateBingoButtons() {
+  const label = bingoActive ? '車窓ビンゴ ' + lineCount(stamps) + '列' : 'ビンゴを行う';
+  $('rideBingo').textContent = label;
+  if ($('titleBingo')) $('titleBingo').textContent = label;
+}
+function beginBingo() {
+  bingoActive = true;
+  updateBingoButtons();
+  $('guideBook').open = false;
+  showBingo();
+}
+$('rideBingo').onclick = beginBingo;
+$('stopBingo').onclick = () => {
+  bingoActive = false;
+  updateBingoButtons();
+  album.close();
+};
+
+function checkScenery() {
+  if (!bingoActive || frontView || followView || bridgeView || game.mode !== 'run' || stamps === fullCard) return;
+  const leg = game.leg, s = game.pos - WINDOW_BACK;
+  for (let i = 0; i < scenery.length; i++) {
+    const [, , side, inside] = scenery[i];
+    if ((stamps & (1 << i)) || !inside(leg, s, legDistance(leg))) continue;
+    const direction = typeof side === 'function' ? side(leg) : side;
+    if (direction && direction !== windowSide) continue;
+    const previous = lineCount(stamps);
+    stamps |= 1 << i;
+    try { localStorage.setItem(bingoKey, String(stamps)); canSaveBingo = true; }
+    catch { canSaveBingo = false; }
+    const total = lineCount(stamps);
+    const prize = stamps === fullCard ? '全マス達成！' : total > previous ? total + '列ビンゴ！' : '発見！';
+    updateBingoButtons();
+    notifyFind(prize + ' ' + scenery[i][0]);
+  }
+}
+
+function showBingo() {
+  const grid = $('bingoGrid');
+  if (!$('riverGuide').childElementCount) {
+    const bridges = new Map();
+    for (const { name, leg } of RIVERS) {
+      if (!bridges.has(name)) bridges.set(name, new Set());
+      bridges.get(name).add(STATIONS[leg].name + '〜' + STATIONS[leg + 1].name);
+    }
+    for (const [name, sections] of bridges) {
+      const item = document.createElement('li');
+      item.textContent = name + '：' + [...sections].join('、');
+      $('riverGuide').append(item);
+    }
+  }
+  grid.replaceChildren();
+  scenery.forEach(([name, hint, side], i) => {
+    const cell = document.createElement('div');
+    const found = !!(stamps & (1 << i));
+    cell.classList.toggle('seen', found);
+    const label = document.createElement('strong');
+    label.textContent = (found ? '✓ ' : '') + name;
+    const route = document.createElement('small');
+    route.textContent = hint;
+    const sideLabel = document.createElement('b');
+    sideLabel.textContent = typeof side === 'function' ? '方向に注意' : side < 0 ? '◀ 左' : side > 0 ? '右 ▶' : 'どちらでも';
+    cell.append(label, sideLabel, route);
+    grid.append(cell);
+  });
+  $('albumTitle').textContent = '車窓ビンゴ　' + lineCount(stamps) + '列';
+  $('albumHint').textContent = (scene ? '「車窓を見る」で景色のほうを向くと自動でチェック！ たて・よこ・ななめに3つそろえよう。' : 'ビンゴには3D表示が必要です。') +
+    (canSaveBingo ? '' : ' この端末では保存できません。');
+  openCollection(true);
+}
+
+function openCollection(bingo) {
+  $('albumList').hidden = bingo;
+  $('bingoPage').hidden = !bingo;
+  $('stopBingo').hidden = !bingo || !bingoActive;
+  $('closeAlbum').textContent = bingo && bingoActive ? (game.mode === 'title' ? 'コースへ' : '戻る') : '戻る';
+  $('changeBook').textContent = bingo ? 'すれちがい図鑑へ' : '車窓ビンゴへ';
+  if (!autoDrive) input.power = input.brake = false;
+  $('foundTrain').hidden = true;
+  if (!album.open) album.showModal();
+  album.scrollTop = 0;
+}
+$('changeBook').onclick = () => $('albumList').hidden ? $('albumButton').click() : beginBingo();
+
 
 // 写真を貼らず、車種ごとに窓割りや塗り分けを描く。車体の長手方向を横512に収める。
 function paintRollingStock(a, tile) {
@@ -1880,6 +2164,7 @@ function paintRollingStock(a, tile) {
 // 自分の車両は駅の車両と同じ形を使い、編成は選んだコースから決める。
 const CAR_PITCH = 20.2, CAR_LENGTH = 19.7, BOGIE_INSET = 2.72;
 function playerTrain(c) {
+  if (c.local817) return { model: stock.local, cars: 2 };
   if (c.umi) return { model: stock.umi, cars: 2 };
   if (c.from >= TAKACHIHO) return { model: stock.old, cars: c.from === TSUMA_LINE ? 2 : 1 };
   if (c.diesel) return { model: stock.kiha40, cars: 2 };
@@ -1894,6 +2179,7 @@ function buildLeg(leg, consist = null) {
   const lamps = [], glows = [], glowsBefore = []; // 街灯の明かりの場所と、にじむ光(場所と色)
   // 三角形のなかま分け。0 = 出発する駅より手前、1 = 区間の中、2 = 着く駅より先、3 = 停止位置の目印、4 = 場所で自動に決める
   const tags = [];
+  const trains = [];
   let tag = 4;
   // 家や木などが、区間のさかいで半分にならないように、まるごと同じなかまにする
   function place(s, draw) {
@@ -1916,6 +2202,8 @@ function buildLeg(leg, consist = null) {
     return side > 0 ? 33.5 * smooth(-205, -130, z) * (1 - smooth(27, 109, z))
       : 22 * smooth(-202, -152, z) * (1 - smooth(20, 106, z));
   };
+  // 日南線の中心。線路と沿線の家が同じカーブを使う。
+  const nichinanApproach = s => B.tracks[0] - 0.0016 * Math.max(0, d - 145 - s) ** 2;
   const wide = (s, side) => 2.6 + Math.max(yardWidth(s, side),
     spread(A, side) * near(s) + spread(B, side) * far(s));
 
@@ -2134,10 +2422,10 @@ function buildLeg(leg, consist = null) {
 
   // 南宮崎の南側。道路が線路の下を通り、両側で地上へ戻る。
   // 近くのレールは上面・首・底を別の面にする。まくらぎは裏を省き、金具は上面のUVで描く。
-  function track(offset, from, to) {
+  function track(offset, from, to, railLevel = lvl) {
     for (const r of [-.5335, .5335]) {
       const strip = (a,h,b,k,c,m) => ribbon(c,m,from,to,2.5,
-        s => [offset(s)+r+a, lvl(s)+h], s => [offset(s)+r+b, lvl(s)+k]);
+        s => [offset(s)+r+a, railLevel(s)+h], s => [offset(s)+r+b, railLevel(s)+k]);
       strip(-.035,.205,.035,.205,[.76,.76,.74],M.rail);
       for (const dir of [-1,1]) {
         strip(dir*.035,.205,dir*.035,.163,[.45,.33,.24],M.metal);
@@ -2148,7 +2436,7 @@ function buildLeg(leg, consist = null) {
     // まくらぎ同士の間隔は65cm。
     const pitch = .65;
     for (let z = from; z < Math.min(to, d + 260); z += pitch) {
-      const q = Math.min(z+.238, to), x = offset(z), b = offset(q), y = lvl(z), h = lvl(q);
+      const q = Math.min(z+.238, to), x = offset(z), b = offset(q), y = railLevel(z), h = railLevel(q);
       const seed = Math.floor(z/pitch), l = .44 + noise(seed) * .16;
       const wood = onRiver(leg,z) || leg >= TAKACHIHO || leg >= NICHINAN+2 && leg < WEST_START;
       const col = wood ? [l*.73,l*.55,l*.4] : [l,l*.97,l*.93];
@@ -2161,7 +2449,7 @@ function buildLeg(leg, consist = null) {
         quad(col,M.plain,p(r,-.027),p(r,.075),t(r,.075),t(r,-.027));
     }
   }
-  // 田吉までは日南線と空港線が同じ線路を使う。田吉で再び分かれる。
+  // 南宮崎側の分岐線。
   const branchOffset = t => 5 * smooth(0, 90, t) + 64 * (t / 280) ** 2;
   function fork(side, start, label) {
     const end = start + 280;
@@ -2271,13 +2559,17 @@ function buildLeg(leg, consist = null) {
     }
   }
   if (leg === 0) {
-    // 空港行きで右へ分かれた日南線は、逆向きでは左から合流する。
-    const join = s => -branchOffset(d - s - 116);
-    ribbon(stone, M.ballast, d - 396, d - 116, 4, s => [join(s) - 2, lvl(s) - 0.03], s => [join(s) + 2, lvl(s) - 0.03]);
-    track(join, d - 396, d - 116);
+    // 地上の日南線は空港の高架とは別の高さで、田吉の島式ホームの左へ入る。
+    const join = nichinanApproach;
+    const ground = () => B.height + 0.35;
+    const from = d - 396, to = d - 95;
+    ribbon(stone, M.ballast, from, to, 2.5, s => [join(s) - 2, ground()], s => [join(s) + 2, ground()]);
+    for (const side of [-1, 1])
+      ribbon(stone, M.ballast, from, to, 2.5, s => [join(s) + side * 2, ground()], s => [join(s) + side * 2.8, 0]);
+    track(join, from, to, ground);
   }
   for (const x of A.tracks) track(s => x * near(s), railStart, 110);
-  for (const x of B.tracks) track(s => x * far(s), d - (leg + 1 === TSUMA ? 218 : 190), railEnd);
+  for (const x of B.tracks) track(s => x * far(s), leg === 0 ? d - 95 : leg + 1 === TSUMA ? d - 218 : d - 190, railEnd);
 
   // 駅のホームで屋根を貫いていた腕金を、電化区間の門形架線柱に置き換える。
   const electrified = leg < NICHINAN + 2 || (leg >= WEST_START && leg < KITTO);
@@ -3592,6 +3884,11 @@ function buildLeg(leg, consist = null) {
 
   // 駅と車両基地で共通の停車車両。両端に運転台を設け、反対側の車窓からも顔が見える。
   function parked(x, y, s0, cars, model) {
+    if (!consist) {
+      const station = Math.abs(s0) < Math.abs(d - s0) ? leg : leg + 1;
+      const length = (cars - 1) * CAR_PITCH + CAR_LENGTH;
+      trains.push({ x, y: y + 2.3, s0, length, station, id: model.tile, group: tag === 5 ? 4 : x < 0 ? 5 : 6 });
+    }
     const steel = [.38,.42,.45], dark = [.064,.073,.083], black = [.027,.032,.035];
     // 手前の留置車は窓や屋根だけが切れて残らないよう、左右別にまとめる。
     const originalTag = tag;
@@ -4615,7 +4912,6 @@ function buildLeg(leg, consist = null) {
         if (leg === MIYAKONOJO && side > 0 && s > 90 && s < 410) continue;
         if (junction && side === (leg === WEST ? -1 : 1) && s > 165 && s < 485) continue;
         if (leg === NICHINAN + 2 && side < 0 && s > 90 && s < 420) continue;
-        if (leg === 0 && side > 0 && s > d - 400) continue;
         if (side > 0 && leg === 12 && s > d - 280 && s < d - 158) continue;
         if (side < 0 && parkLeg && s > domeAt - 166 && s < domeAt + 52) continue;
         if (leg === 0 && side > 0 && s < 250) continue; // 空港の広場
@@ -4624,7 +4920,8 @@ function buildLeg(leg, consist = null) {
         if (stationDistrict && side === museumSide) continue;
         if (kept(A, 0) || kept(B, d)) continue; // 駅ごとの建物や畑をおく場所
         const n = index * 10000 + j * 40 + row * 5 + side * 2, pick = noise(n);
-        const start = (side < 0 ? Math.max(wide(s, -1), wide(s + 14, -1)) + 4 : roadX + 10) + row * 19 + noise(n + 5) * 3;
+        const clearance = leg === 0 && side < 0 && s > d - 420 && s < d - 116 ? -nichinanApproach(s - 12) + 3 : 0;
+        const start = (side < 0 ? Math.max(clearance, wide(s, -1), wide(s + 14, -1)) + 4 : roadX + 10) + row * 19 + noise(n + 5) * 3;
         const from = width => side < 0 ? -start - width : start;
         if ((stationDistrict || downtown && town > 0.75) && pick < (city ? 0.9 : 0.81)) building(from(15), s, n, row === 0 ? 0.78 : 1.28);
         else if (leg >= NICHINAN + 2 && row > 0 && town > 0.4 && pick < 0.075) building(from(15), s, n, 0.35);
@@ -4688,7 +4985,7 @@ function buildLeg(leg, consist = null) {
     parked(tsumaLoop, lvl(0), -77, 2, stock.old);
     sign(123, tsumaLoop, lvl(0) + 3.32, 1.54, .59, -77.13);
   }
-  return { ...sortByPlace(out, used, tags, d), lamps, glows: new Float32Array([...glowsBefore, ...glows]), glowsBefore: glowsBefore.length / 6 };
+  return { ...sortByPlace(out, used, tags, d), trains, lamps, glows: new Float32Array([...glowsBefore, ...glows]), glowsBefore: glowsBefore.length / 6 };
 }
 // 三角形を場所(60mごと)で並べかえる。見えないところをかかずにすみ、速くなる
 // グループごとに、大きな面、場所1、場所2…の順にならべる。1つの頂点は28バイトにつめる
@@ -5246,6 +5543,12 @@ function createScene() {
   tile(115, '#81302c'); a.fillStyle = '#fff';
   font(78); a.fillText('日之影温泉 ♨', 256, 154, 475);
   paintRollingStock(a, tile);
+  // ゲーム中の正面の絵だけを図鑑用に小さく写しておく。
+  const faces = portraits.getContext('2d');
+  for (const { tile: id } of Object.values(stock)) {
+    const i = CAR_FACE + id;
+    faces.drawImage(art, i % SIGN_COLUMNS * 512, Math.floor(i / SIGN_COLUMNS) * 256, 512, 256, id * 144, 0, 144, 72);
+  }
   tile(121, '#eadab2'); a.fillStyle = '#2e2019';
   font(132); a.fillText('妻　駅', 256, 173, 464);
   tile(123, '#243f40'); a.fillStyle = '#fff8db';
@@ -5277,7 +5580,7 @@ function createScene() {
     if (meshes[leg]) return meshes[leg];
     return meshes[leg] = upload(buildLeg(leg));
   }
-  function upload({ packed, count, starts, chunks, lamps, glows, glowsBefore }) {
+  function upload({ trains, packed, count, starts, chunks, lamps, glows, glowsBefore }) {
     const vao = gl.createVertexArray(), buffer = gl.createBuffer();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -5301,7 +5604,7 @@ function createScene() {
     };
     const drawBig = group => triangles(starts[group * row], starts[group * row + 1]);
     const drawGroup = group => triangles(starts[group * row], starts[(group + 1) * row]);
-    return { vao, buffer, count, draw, drawBig, drawGroup, lamps, glowVao, glowBuffer, glowsBefore, glowCount: glows.length / 6 };
+    return { trains, vao, buffer, count, draw, drawBig, drawGroup, lamps, glowVao, glowBuffer, glowsBefore, glowCount: glows.length / 6 };
   }
   function dispose(old) {
     gl.deleteVertexArray(old.vao);
@@ -5366,7 +5669,7 @@ function createScene() {
   }
 
   function render(leg, stopStation, pos, speed, quality, side = 0) {
-    const s = pos - (side ? 14 : CAM_BACK), d = legDistance(leg), hasNext = !lastLeg(leg);
+    const s = pos - (side ? WINDOW_BACK : CAM_BACK), d = legDistance(leg), hasNext = !lastLeg(leg);
     const SUN = sunDirection(time), lightR = unit(cross(SUN, [0, 1, 0])), lightU = cross(lightR, SUN);
     const shake = Math.sin(pos * 0.9) * speed * 0.0006;
     // 線路の中心から窓際に寄り、座ったお客さんの高さから少し前方を見る。
@@ -5412,6 +5715,29 @@ function createScene() {
       part.view = viewFrom(part.eye);
       part.light = lightFrom(part.shift);
       if (!outside && !tracking && !side && part.leg + 1 === stopStation) part.groups.push(3); // 停止位置の目印
+    }
+
+    // 実際に描く列車の位置を、今のカメラと同じ向き・倍率で画面に移す。
+    sightings.length = 0;
+    for (const part of parts) {
+      for (const car of part.mesh.trains) {
+        const exchange = car.group === 4;
+        if (!exchange && !part.groups.includes(car.group)) continue;
+        const offset = exchange ? tsumaTrainOffset(leg, pos, game.t) : 0;
+        if (car.s0 - part.s > 170 || car.s0 + car.length - part.s < -180) continue;
+        for (let z = car.length; z >= 0; z -= 4) {
+          const at = car.s0 + z;
+          const delta = [sway(part.leg, at) + car.x - part.eye[0], car.y - part.eye[1], -at - offset - part.eye[2]];
+          const depth = dot(delta, forward);
+          if (depth < 1 || depth > 150) continue;
+          const x = W / 2 + dot(delta, right) * f / depth;
+          const y = HORIZON - dot(delta, up) * f / depth;
+          // 窓枠や計器で隠れるところはタップの対象にしない。
+          const margin = tracking ? 0 : side ? (W > 600 ? 44 : 24) + 6 : 28;
+          if (x < margin || x > W - margin || y < (side ? 28 : 10) || y >= (side ? 315 : VIEW_H)) continue;
+          sightings.push({ id: car.id, station: car.station, x, y, radius: Math.max(24, 2.4 * f / depth) });
+        }
+      }
     }
 
     const width = Math.round(W * quality), height = Math.round(VIEW_H * quality);
@@ -5664,6 +5990,25 @@ function drawWindow() {
 function drawFront() {
   scene.render(game.leg, game.target, game.pos, game.v, quality, frontView ? 0 : windowSide);
   ctx.drawImage(scene.canvas, 0, 0, W, VIEW_H);
+  checkScenery();
+  let marked = 0;
+  for (const { x, y, id } of sightings) {
+    if ((marked & (1 << id)) || discoveries.has(id) || x < 13 || x > W - 13 || y < 13 || y > VIEW_H - 13) continue;
+    marked |= 1 << id;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, 2 * Math.PI);
+    ctx.fillStyle = '#ffda54';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#162a40';
+    ctx.stroke();
+    ctx.fillStyle = '#162a40';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('?', x, y + 5);
+    ctx.restore();
+  }
   if (bridgeView || followView) { rect("#0b2033", 0, VIEW_H, W, 50); return; }
   if (frontView) drawCab();
   else drawWindow();
@@ -5772,7 +6117,7 @@ function drawHud() {
   if (autoDrive) {
     $('stationLabel').textContent = waiting || game.mode === 'final' ? '停車駅' : 'つぎの駅';
     $('timeLabel').textContent = waiting ? '発車まで' : '到着まで';
-    $('autoState').textContent = course.umi ? '海幸山幸' : course.marine ? '日南マリーン号' : '完全自動運転';
+    $('autoState').textContent = course.local817 ? '817系' : course.umi ? '海幸山幸' : course.marine ? '日南マリーン号' : '完全自動運転';
   }
   const rest = autoDrive && game.plan ? waiting ? game.wait : runSeconds(game.plan, game.motion) : targetTime() - game.t;
   $('station').textContent = STATIONS[game.target].name;
@@ -5786,6 +6131,7 @@ function drawHud() {
 // ----- そうさ -----
 const KEYS = { ' ': 'power', ArrowUp: 'power', ArrowDown: 'brake' };
 function onKey(e, down) {
+  if (album.open) return;
   if (autoDrive) return;
   const name = KEYS[e.key];
   if (!name) return;
@@ -5862,6 +6208,12 @@ $('look').onclick = () => {
 
 let before = performance.now();
 function frame(now) {
+  if (album.open) {
+    before = now;
+    if (train) train.update();
+    requestAnimationFrame(frame);
+    return;
+  }
   // 別のタブを見ている間に進みすぎないよう、1回に進む時間を0.1秒までにする
   keepSmooth((now - before) / 1000);
   let dt = Math.min(0.1, Math.max(0, (now - before) / 1000));
