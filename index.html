@@ -106,7 +106,8 @@
   #closeAlbum { background: #12675c; padding: 9px 14px; }
   #albumHint { font-size: 14px; margin: 6px 0 12px; }
   #changeBook, #card #titleBingo { background: #18598a; padding: 8px 12px; margin: 0 0 8px; }
-  #card #titleBingo { display: inline-block; }
+  #card #titleBingo, #card #titleGuide { display: inline-block; }
+  #card #titleGuide { background: #17655e; padding: 8px 12px; margin: 0 4px 8px; }
   #albumList[hidden] { display: none; }
   #guideBook { text-align: left; font-size: 14px; line-height: 1.6; }
   #guideBook summary { color: #135584; cursor: pointer; font-weight: bold; }
@@ -932,6 +933,7 @@ function showTitle(retired = false, selectedMode = false) {
   showCard(
     (archive ? '<h1>廃線の旅</h1>' : '<h1>運転士チャレンジ</h1>') +
     '<button id="titleBingo">ビンゴを行う</button>' +
+    '<button id="titleGuide">名所図鑑</button>' +
     '<button id="titleAlbum">すれちがい図鑑</button>' +
     '<button id="routeGroup">' + (archive ? '← いつものコースへ' : '廃線の旅') + '</button>' +
     '<div id="driving" role="group" aria-label="運転モード">' +
@@ -942,6 +944,7 @@ function showTitle(retired = false, selectedMode = false) {
   $('titleBingo').hidden = !scene;
   $('titleBingo').onclick = beginBingo;
   updateBingoButtons();
+  $('titleGuide').onclick = () => showBingo(true);
   $('titleAlbum').onclick = () => $('albumButton').click();
   $('routeGroup').onclick = () => showTitle(!archive, autoDrive);
   const chooseMode = auto => {
@@ -1842,7 +1845,9 @@ $('albumButton').onclick = () => {
     face.width = face.height = 72;
     const pen = face.getContext('2d');
     if (!found) pen.filter = 'brightness(0.24)';
-    pen.drawImage(portraits, id * 144, 0, 144, 72, 0, 0, 72, 72);
+    if (id === stock.express.tile) draw787Face(pen);
+    else if (id === stock.local.tile) draw817Face(pen);
+    else pen.drawImage(portraits, id * 144, 0, 144, 72, 0, 0, 72, 72);
     const title = document.createElement('strong');
     title.textContent = found ? name : '？？？';
     const detail = document.createElement('small');
@@ -1958,7 +1963,7 @@ function checkScenery() {
   }
 }
 
-function showBingo() {
+function showBingo(guide = false) {
   const grid = $('bingoGrid');
   if (!$('riverGuide').childElementCount) {
     const bridges = new Map();
@@ -1990,6 +1995,15 @@ function showBingo() {
   $('albumHint').textContent = (scene ? '「車窓を見る」で景色のほうを向くと自動でチェック！ たて・よこ・ななめに3つそろえよう。' : 'ビンゴには3D表示が必要です。') +
     (canSaveBingo ? '' : ' この端末では保存できません。');
   openCollection(true);
+  $('guideBook').open = guide;
+  if (guide) {
+    $('albumTitle').textContent = '名所図鑑';
+    $('albumHint').textContent = '進行方向の左と右を見てね。チェックはビンゴで見つけた名所だよ。';
+    $('changeBook').textContent = 'ビンゴを行う';
+    $('changeBook').onclick = beginBingo;
+    $('stopBingo').hidden = true;
+    $('closeAlbum').textContent = '戻る';
+  }
 }
 
 function openCollection(bingo) {
@@ -1997,14 +2011,115 @@ function openCollection(bingo) {
   $('bingoPage').hidden = !bingo;
   $('stopBingo').hidden = !bingo || !bingoActive;
   $('closeAlbum').textContent = bingo && bingoActive ? (game.mode === 'title' ? 'コースへ' : '戻る') : '戻る';
+  $('changeBook').onclick = bingo ? () => $('albumButton').click() : beginBingo;
   $('changeBook').textContent = bingo ? 'すれちがい図鑑へ' : '車窓ビンゴへ';
   if (!autoDrive) input.power = input.brake = false;
   $('foundTrain').hidden = true;
   if (!album.open) album.showModal();
   album.scrollTop = 0;
 }
-$('changeBook').onclick = () => $('albumList').hidden ? $('albumButton').click() : beginBingo();
 
+
+
+// 787系の3D用の絵は傾斜窓だけ。図鑑には丸い肩と突き出た鼻先まで描く。
+function draw817Face(p) {
+  function plate(color,x,y,w,h,r=0) {
+    p.fillStyle=color;
+    p.beginPath();
+    p.roundRect(x,y,w,h,r);
+    p.fill();
+  }
+  plate('#dce6eb',0,0,72,72);
+  plate('#464e53',10,51,52,18,3);
+  plate('#c4c5bf',4,3,64,60,8);
+  plate('#15171a',7,5,58,55,6);
+  plate('#29363e',9,8,54,28,3);
+  plate('#11181c',28,6,16,53,2);
+  plate('#40515a',30,9,12,26,1);
+  plate('#090e12',10,9,16,6);
+  p.font='bold 5px sans-serif';
+  p.fillStyle='#ffae47';
+  p.fillText('普通',13,14);
+  plate('#090e12',46,9,16,6);
+  p.fillStyle='#ffae47';
+  p.fillText('延岡',49,14);
+  plate('#a4b2b6',8,36,56,1);
+  for(const x of [13,49]) {
+    plate('#34363a',x,48,10,5,2);
+    plate('#fffada',x+1,49,3,3,1);
+    plate('#d44735',x+6,49,3,3,1);
+    plate('#ed362d',x-1,55,12,1);
+  }
+  p.fillStyle='white';
+  p.font='bold 6px sans-serif';
+  p.fillText('VK025',27,43);
+  plate('#111',28,60,16,9);
+  plate('#818587',32,62,8,5);
+}
+
+function draw787Face(pen) {
+  function panel(color, points) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    for (const [x,y] of points) pen.lineTo(x,y);
+    pen.closePath();
+    pen.fill();
+  }
+  pen.fillStyle = '#dceaf1';
+  pen.fillRect(0,0,72,72);
+  panel('#20262b', [[15,43],[57,43],[57,67],[15,67]]);
+  pen.fillStyle = '#69737b';
+  pen.beginPath();
+  pen.moveTo(8,53);
+  pen.lineTo(13,21);
+  pen.quadraticCurveTo(15,5,28,5);
+  pen.lineTo(44,5);
+  pen.quadraticCurveTo(57,5,59,21);
+  pen.lineTo(64,53);
+  pen.lineTo(57,62);
+  pen.lineTo(15,62);
+  pen.fill();
+  for (const side of [-1,1]) {
+    pen.save();
+    pen.translate(36,0);
+    pen.scale(side,1);
+    panel('#313b42',[[16,9],[23,18],[28,53],[21,61],[13,36]]);
+    panel('#101d27',[[1,12],[16,13],[22,32],[1,34]]);
+    panel('#36576b',[[2,14],[15,15],[17,21],[2,28]]);
+    panel('#91b1bf',[[3,14],[13,14],[3,19]]);
+    panel('#11191e',[[13,38],[25,36],[25,44],[14,46]]);
+    for (const x of [17,22]) {
+      pen.fillStyle = '#ffe9a6';
+      pen.beginPath();
+      pen.arc(x,41,1.8,0,Math.PI*2);
+      pen.fill();
+    }
+    pen.restore();
+  }
+  // 実車の窓は高い位置。窓下から連結器に向かって長い鼻が張り出す。
+  panel('#62696e',[[12,30],[60,30],[64,53],[57,62],[15,62],[8,53]]);
+  panel('#30363a',[[12,29],[60,29],[60,31],[12,31]]);
+  panel('#80878a',[[11,41],[28,35],[44,35],[61,41],[46,57],[25,57]]);
+  panel('#454b50',[[9,52],[63,52],[56,62],[16,62]]);
+  for (const x of [10,51]) {
+    panel('#30363b',[[x,40],[x+11,40],[x+10,46],[x+1,46]]);
+    pen.fillStyle='#fbeac3';
+    pen.fillRect(x+2,42,7,2);
+  }
+  for(const x of [29,37]) panel('#10171a',[[x,45],[x+6,45],[x+4,51],[x-2,51]]);
+  pen.fillStyle='#171d20';
+  pen.fillRect(33,2,6,4);
+  pen.textAlign = 'center';
+  pen.font = 'bold 7px sans-serif';
+  pen.fillStyle = '#fff';
+  pen.fillText('787',36,41);
+  pen.fillStyle = '#f25136';
+  pen.fillRect(30,42,12,1);
+  pen.fillStyle = '#151d24';
+  pen.fillRect(28,55,16,9);
+  pen.fillStyle = '#89969c';
+  pen.fillRect(32,58,8,4);
+}
 
 // 写真を貼らず、車種ごとに窓割りや塗り分けを描く。車体の長手方向を横512に収める。
 function paintRollingStock(a, tile) {
