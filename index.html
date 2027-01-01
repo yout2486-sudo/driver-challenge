@@ -298,7 +298,7 @@ const airportExpress = express(NOBEOKA, [0, 2, 3, 7, 9, HYUGA, NOBEOKA - 1, NOBE
 // ショートは元の停車駅や車両を引き継ぎ、走行中だけ早送りする。
 const shortCourse = (base, name, pace) => ({
   ...base, name, pace,
-  note: '約5分・走行を' + pace + '倍で早送り・最高' + base.top + 'キロ',
+  note: '走行を' + pace + '倍で早送り・最高' + base.top + 'キロ',
 });
 const miyazakiToAburatsu = dieselCourse(NICHINAN, ABURATSU);
 const westExpress = {
@@ -331,7 +331,7 @@ const takachihoCourse = {
 const shortTakachiho = {
   ...shortCourse(takachihoCourse, 'ショート高千穂線　延岡 → 高千穂', 4.25),
   stops: [TAKACHIHO, TAKACHIHO + 7, TAKACHIHO + 11, TAKACHIHO + 14, FUKASUMI, FUKASUMI + 1, TAKACHIHO_END],
-  note: '約5分・途中5駅に停車・高千穂鉄橋では早送りをやめて時速25キロ',
+  note: '途中5駅に停車・高千穂鉄橋では早送りをやめて時速25キロ',
 };
 const tsumaCourse = {
   from: TSUMA_LINE, to: SUGIYASU, name: '妻線　佐土原 → 杉安',
@@ -344,6 +344,10 @@ const hososhimaCourse = {
 const retiredCourses = [takachihoCourse, shortTakachiho, tsumaCourse, hososhimaCourse];
 const COURSES = [
   umiExpress,
+  {
+    ...shortCourse(umiExpress, 'ショート海幸山幸　宮崎 → 南郷', 5.7),
+    note: '通常と同じ駅に停車・鬼の洗濯板では早送りをやめて時速25キロ',
+  },
   marineRapid,
   shortCourse(marineRapid, 'ショート快速 日南マリーン号　南宮崎 → 志布志', 7.85),
   kittoCourse(KITTO, YOSHIMATSU),
@@ -357,6 +361,8 @@ const COURSES = [
   { from: WEST, to: MIYAKONOJO + 1, name: '日豊本線 南宮崎 → 西都城', note: '各駅にとまる・清武川と青井岳の山道、西都城の高架' },
   shortCourse(airportExpress, 'ショート特急 宮崎空港 → 延岡', 3.25),
   shortCourse(miyazakiToAburatsu, 'ショート日南線 宮崎 → 油津', 3.4),
+  { from: 0, to: NOBEOKA, stops: [0, NOBEOKA], top: 200,
+    name: "超特急　宮崎空港 → 延岡", note: "特別モード・途中駅はすべて通過・最高200キロ" },
   airportExpress,
   { from: 9, to: NOBEOKA, name: '日豊本線 高鍋 → 延岡', note: '各駅にとまる・美々津の実験線と日向市の高架' },
   { from: 3, to: NOBEOKA, name: '日豊本線 宮崎 → 延岡', note: '普通・全区間を走る・各駅にとまる' },
@@ -465,8 +471,7 @@ function pace() {
 }
 
 // 手動の採点と自動の残り時間を、同じ実時間で数える。
-function runSeconds(plan, motion = 0) {
-  const rate = course.pace || 1;
+function runSeconds(plan, motion = 0, rate = course.pace || 1) {
   const view = plan.view;
   const normal = view ? Math.max(0, view.back - Math.max(motion, view.approach)) : 0;
   return normal + (plan.end - motion - normal) / rate;
@@ -498,8 +503,8 @@ function scoreStop(error, late) {
 }
 
 // 駅間の距離から加速・定速・減速の時間を決める。短い区間では最高速になる前に減速する。
-function planRun(distance) {
-  const peak = Math.min(topSpeed(), Math.sqrt(2 * distance / (1 / POWER + 1 / BRAKE)));
+function planRun(distance, speed = topSpeed()) {
+  const peak = Math.min(speed, Math.sqrt(2 * distance / (1 / POWER + 1 / BRAKE)));
   const accelerate = peak / POWER;
   const cruise = Math.max(0, distance - peak * peak / 2 * (1 / POWER + 1 / BRAKE)) / peak;
   return { peak, accelerate, brakeAt: accelerate + cruise, end: accelerate + cruise + peak / BRAKE };
@@ -508,17 +513,30 @@ function planRun(distance) {
 // 通過駅を含む全区間を1本の走行曲線として扱う。残りの制動距離から位置を求める。
 // 景色を楽しむゲーム用の速度。海が見え始める前にブレーキをかける。
 const VIEW_SPEED = 25 / 3.6;
-function tripPlan(station) {
-  const plan = planRun(game.length);
+const DWELL_SECONDS = 5;
+function courseMinutes(c) {
+  const stops = stopsOf(c);
+  let seconds = (stops.length - 2) * DWELL_SECONDS;
+  for (let i = 1; i < stops.length; i++) {
+    let distance = 0;
+    for (let leg = stops[i - 1]; leg < stops[i]; leg++) distance += legDistance(leg);
+    const plan = tripPlan(stops[i - 1], c, distance);
+    seconds += runSeconds(plan, 0, c.pace || 1);
+  }
+  return Math.max(1, Math.round(seconds / 60));
+}
+
+function tripPlan(station, c = course, distance = game.length) {
+  const plan = planRun(distance, (c.top || MAX_SPEED) / 3.6);
   if (station === FUKASUMI)
     return planView(plan, IRON_BRIDGE.start - 15, IRON_BRIDGE.end + 12);
-  if (!course.umi || station !== AOSHIMA) return plan;
+  if (!c.umi || station !== AOSHIMA) return plan;
   // 青島から北郷までの通し距離。内海の手前から鬼の洗濯板の終わりまで。
   const uchiumi = legDistance(AOSHIMA) + legDistance(AOSHIMA + 1);
   return planView(plan, uchiumi - 190, uchiumi + 531);
 }
 function planView(plan, start, end) {
-  const v = topSpeed();
+  const v = plan.peak;
   const brakeAt = start - (v * v - VIEW_SPEED ** 2) / (2 * BRAKE);
   const regain = end + (v * v - VIEW_SPEED ** 2) / (2 * POWER);
   const approach = plan.accelerate + (brakeAt - v * plan.accelerate / 2) / v;
@@ -780,7 +798,7 @@ function finishLeg(error) {
     game.stopsMade++;
     if (last) return showFinal();
     game.mode = 'dwell';
-    game.wait = 5;
+    game.wait = DWELL_SECONDS;
   } else showCard(
     `<h1>${title}</h1>` +
     (missed ? '<p>つぎは、もっと早めにブレーキをかけてみよう。</p>'
@@ -819,7 +837,10 @@ function showFinal() {
 function showTitle(retired = false, selectedMode = false) {
   const archive = retired === true;
   const list = archive ? retiredCourses : COURSES;
-  const label = c => c.name ? `${c.name}<small>${c.note}</small>` : `${STATIONS[c.from].name} → ${STATIONS[c.to].name}(${c.to - c.from}区間)`;
+  const label = c => {
+    const name = c.name || STATIONS[c.from].name + ' → ' + STATIONS[c.to].name + '(' + (c.to - c.from) + '区間)';
+    return name + '<small>約' + courseMinutes(c) + '分' + (c.note ? '・' + c.note : '') + '</small>';
+  };
   const go = c => () => { course = c; startGame(); };
   game.mode = 'title';
   game.loadTicket = null;
@@ -831,7 +852,7 @@ function showTitle(retired = false, selectedMode = false) {
     '<div id="driving" role="group" aria-label="運転モード">' +
     '<button id="manual" aria-pressed="true">自分で運転</button>' +
     '<button id="auto" aria-pressed="false">完全自動運転</button></div>' +
-    '<p id="guide"></p><p>時間帯とコースをえらんでね</p><div id="times"></div>',
+    '<p id="guide"></p><p>時間帯とコースをえらんでね（時間は自動運転の目安）</p><div id="times"></div>',
     label(list[0]), go(list[0]), list.slice(1).map(c => [label(c), go(c)]));
   $('routeGroup').onclick = () => showTitle(!archive, autoDrive);
   const chooseMode = auto => {
